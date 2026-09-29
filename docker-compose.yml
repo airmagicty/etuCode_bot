@@ -1,0 +1,23 @@
+services:
+    bot:
+        image: registry.gitlab.com/lamentoeldi/etu-bot/bot:0.2.0
+        build:
+            context: .
+            dockerfile: build/Dockerfile
+        env_file:
+            -   ./etc/bot/.env
+        depends_on:
+            -   postgres
+        restart: on-failure
+    postgres:
+        image: postgis/postgis:17-3.6-alpine
+        platform: linux/amd64
+        env_file:
+            -   ./etc/postgres/.env
+        ports:
+            -   "5432:5432"
+    ml:
+        image: registry.gitlab.com/lamentoeldi/etu-bot/ml:dev
+        build:
+            context: https://github.com/corequadz/etucode_ml_tag_servise.git#main
+        restart: on-failure

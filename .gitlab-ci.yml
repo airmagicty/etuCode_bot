@@ -1,0 +1,94 @@
+stages:
+    - test
+    - build
+    - deploy
+
+unit_tests:
+    stage: test
+    image: golang:1.26.4-alpine3.24
+    allow_failure: false
+    script:
+        - go test -v -coverprofile=cover.out ./internal/... -tags=unit
+        - go tool cover -func=cover.out  | tee coverage.txt
+    rules:
+        - when: always
+    artifacts:
+        paths:
+            - cover.out
+            - coverage.txt
+        expire_in: 1 week
+
+docker_build_bot:
+    stage: build
+    image: docker:latest
+    allow_failure: false
+    variables:
+        BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+    script:
+        - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+        - docker pull golang:1.26.8-alpine3.24
+        - docker build --no-cache --pull -f build/Dockerfile -t registry.gitlab.com/lamentoeldi/etu-bot/bot:0.2.0 .
+        - docker push registry.gitlab.com/lamentoeldi/etu-bot/bot:0.2.0
+    rules:
+        # Merge into main
+        - if: |
+              $CI_PIPELINE_SOURCE == "merge_request_event" &&
+              $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
+          when:
+           always
+        # Push into main
+        -  if: |
+               $CI_PIPELINE_SOURCE == "push" &&
+               $CI_COMMIT_BRANCH == "main"
+           when:
+            always
+        # Merge into dev
+        -   if: |
+                $CI_PIPELINE_SOURCE == "merge_request_event" &&
+                $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev"
+            when:
+                always
+        # Push into dev
+        -   if: |
+                $CI_PIPELINE_SOURCE == "push" &&
+                $CI_COMMIT_BRANCH == "dev"
+            when:
+                always
+
+docker_build_ml:
+    stage: build
+    image: docker:latest
+    allow_failure: false
+    variables:
+        BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+        DOCKER_BUILDKIT: "1"
+        GITHUB_REPO_URL: "https://github.com/corequadz/etucode_ml_tag_servise.git#main"
+    script:
+        - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+        - docker build --no-cache --pull -f Dockerfile -t registry.gitlab.com/lamentoeldi/etu-bot/ml:dev "$GITHUB_REPO_URL"
+        - docker push registry.gitlab.com/lamentoeldi/etu-bot/ml:dev
+    rules:
+        # Merge into main
+        - if: |
+              $CI_PIPELINE_SOURCE == "merge_request_event" &&
+              $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
+          when:
+              always
+        # Push into main
+        -  if: |
+               $CI_PIPELINE_SOURCE == "push" &&
+               $CI_COMMIT_BRANCH == "main"
+           when:
+               always
+        # Merge into dev
+        -   if: |
+                $CI_PIPELINE_SOURCE == "merge_request_event" &&
+                $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev"
+            when:
+                always
+        # Push into dev
+        -   if: |
+                $CI_PIPELINE_SOURCE == "push" &&
+                $CI_COMMIT_BRANCH == "dev"
+            when:
+                always
